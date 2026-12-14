@@ -26,6 +26,16 @@ Windows 10 Mobile ──IKEv2──▶ X96 Mini (charon/libipsec TUN)
 
 ## Быстрый старт (X96 Mini)
 
+Установка одной строкой (с хоста с adb либо прямо на устройстве через root-консоль):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/idkwhattowritehere-production/vpn-re-trans-for-winm/main/install.sh | bash
+```
+
+Скрипт сам скачает prebuilt-бинарник из `bin/`, положит его в `/data/adb/vless-gateway`, задаст HWID и запустит `vgw doctor`.
+
+Либо из клона репозитория:
+
 ```bash
 # 1. Сборка и установка с хоста (adb, root)
 scripts/install-device.sh

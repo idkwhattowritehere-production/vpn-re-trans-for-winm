@@ -14,7 +14,7 @@
 set -euo pipefail
 
 REPO="idkwhattowritehere-production/vpn-re-trans-for-winm"
-BASE="https://github.com/$REPO/releases/latest/download"
+BASE="https://raw.githubusercontent.com/$REPO/main/bin"
 DEST="/data/adb/vless-gateway"
 DEVICE_HWID="39DA3CB6-89A5-300C-1494-EDBB0F5F27F6"
 
@@ -31,6 +31,15 @@ fetch() {
 	else
 		die "нужен curl или wget"
 	fi
+}
+
+verify_sha() {
+	command -v sha256sum >/dev/null 2>&1 || { msg "sha256sum не найден — проверка контрольной суммы пропущена"; return 0; }
+	if fetch "$BASE/$1.sha256" "$2.sha256" 2>/dev/null && grep -q "$(sha256sum "$2" | cut -d' ' -f1)" "$2.sha256"; then
+		ok "sha256 проверен"
+		return 0
+	fi
+	die "контрольная сумма не совпала для $1"
 }
 
 next_steps() {
@@ -81,6 +90,7 @@ if [ "$ON_DEVICE" = "1" ]; then
 	TMP="$DEST/bin/.vgw.tmp"
 	fetch "$BASE/$ASSET" "$TMP"
 	[ -s "$TMP" ] || die "не удалось скачать $BASE/$ASSET"
+	verify_sha "$ASSET" "$TMP"
 	chmod 755 "$TMP" && mv "$TMP" "$DEST/bin/vgw"
 	ok "vgw установлен: $DEST/bin/vgw"
 
@@ -102,10 +112,7 @@ TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 fetch "$BASE/vgw-android-arm64" "$TMP"
 [ -s "$TMP" ] || die "не удалось скачать $BASE/vgw-android-arm64"
-sha_ok() { fetch "$BASE/vgw-android-arm64.sha256" "$TMP.sha256" 2>/dev/null && grep -q "$(sha256sum "$TMP" | cut -d' ' -f1)" "$TMP.sha256" 2>/dev/null; }
-if sha_ok; then
-	ok "sha256 проверен"
-fi
+verify_sha "vgw-android-arm64" "$TMP"
 
 "$ADB" shell "su -c 'mkdir -p $DEST/bin $DEST/logs $DEST/run $DEST/data'"
 "$ADB" push "$TMP" /data/local/tmp/vgw
