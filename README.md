@@ -1,0 +1,126 @@
+# VLESS Gateway for Android TV (X96 Mini)
+
+Консольный (TUI/CLI) VLESS-шлюз для rooted Android TV box **X96 Mini**.
+Шлюз загружает VLESS-подписку (провайдер INCY-совместимый), группирует серверы
+по регионам, позволяет выбрать сервер в терминале, подключается через VLESS
+(Xray-core) и раздаёт интернет другим устройствам — в первую очередь
+**Windows 10 Mobile** через встроенный IKEv2 VPN-клиент.
+
+```
+Windows 10 Mobile ──IKEv2──▶ X96 Mini (charon/libipsec TUN)
+                                │  iptables REDIRECT/TPROXY
+                                ▼
+                             Xray-core ──VLESS/REALITY──▶ Internet
+```
+
+Никаких web-панелей: только терминал (Bubble Tea TUI + CLI).
+
+## Состав
+
+| Компонент | Технология | Назначение |
+|---|---|---|
+| `vgw` | Go (single binary, CGO=0) | супервизор, TUI/CLI, подписка, watchdog |
+| Xray-core | официальный бинарник (`vgw install`) | VLESS/VMess/Trojan/SS, REALITY, TLS, WS, gRPC |
+| strongSwan (charon + swanctl) | NDK-сборка (`scripts/build-strongswan-android.sh`) | IKEv2-сервер для Windows 10 Mobile |
+| iptables | системный | REDIRECT/TPROXY, NAT, kill-switch |
+
+## Быстрый старт (X96 Mini)
+
+```bash
+# 1. Сборка и установка с хоста (adb, root)
+scripts/install-device.sh
+
+# 2. На устройстве (adb shell, su):
+vgw install                                  # xray под ABI устройства
+vgw config sub 'https://s.elix.lol/sub/...'  # ссылка подписки
+vgw config set-vpn-user phone MyPassword123  # пользователь IKEv2
+vgw vpn certgen                              # CA + серверный сертификат
+vgw autostart install                        # автозапуск (Magisk/KernelSU service.d)
+vgw gateway start
+vgw                                          # TUI
+```
+
+TUI: `↑↓` — навигация, `ENTER` — подключить сервер, `r` — обновить подписку,
+`p` — ping всех серверов, `/` — поиск по региону, `g` — запустить шлюз,
+`q` — выход.
+
+## CLI
+
+```
+vgw                        TUI
+vgw gateway start|stop|restart|status
+vgw servers [--by-latency]
+vgw select <id|name>
+vgw subscription update|info
+vgw ping
+vgw logs [gateway|xray|charon] [-f]
+vgw vpn status|clients|on|off|certgen
+vgw config [show|sub <url>|set <k> <v>|set-vpn-user <name> <pass>]
+vgw install [--bin xray|strongswan|none]
+vgw doctor                 # проверка устройства (ABI, root, iptables, TUN, RAM)
+vgw autostart install|remove|status
+```
+
+Все команды реально выполняют действия; управление идёт через control-socket
+работающего демона (`gateway start/stop/restart/select/...`), без него —
+локально.
+
+## Как это работает
+
+1. **Subscription Manager** (`internal/sub`) — загружает подписку с
+   INCY-совместимым HTTP-профилем (см. [docs/INCY.md](docs/INCY.md)), парсит
+   base64/plain/JSON/mixed форматы, сохраняет последнюю рабочую копию,
+   поддерживает `new-domain`/`new-url`, `subscription-userinfo`,
+   `profile-update-interval`, автообновление по таймеру.
+2. **Xray-core** (`internal/xray`) — генерирует конфиг выбранной ноды
+   (VLESS/VMess/Trojan/SS; REALITY, TLS, WS, gRPC, flow), валидирует его
+   (`xray -test`), запускает процесс, при ошибке откатывается на предыдущий
+   конфиг. Статистика — через gRPC API (`xray api statsquery`).
+3. **VPN Gateway** (`internal/vpn`, `internal/router`) — strongSwan charon с
+   kernel-libipsec создаёт TUN для IKEv2-клиентов; iptables направляет их
+   трафик в Xray: DNS → локальный dokodemo (порт 53), TCP → REDIRECT, UDP →
+   TPROXY (если поддерживается ядром). Kill-switch: всё, что не прошло через
+   Xray, отбрасывается — утечек нет. Подробности: [docs/VPN-GATEWAY.md](docs/VPN-GATEWAY.md).
+4. **Watchdog** (`internal/engine`) — проверяет выход в интернет через
+   прокси-инбаунд, перезапускает Xray, при недоступности сервера переключается
+   на лучший по пингу (настраивается), восстанавливает подписку после старта
+   без сети.
+5. **Автозапуск** (`internal/autostart`) — Magisk/KernelSU `service.d`, иначе
+   ROM init.d. Восстанавливает последний выбранный регион из `state.json`.
+
+## Windows 10 Mobile
+
+Пошаговая инструкция: [docs/WINDOWS10MOBILE.md](docs/WINDOWS10MOBILE.md).
+Кратко: встроенный VPN-клиент W10M (IKEv2 + EAP-MSCHAPv2), на телефон
+устанавливается CA-сертификат шлюза (`vgw vpn certgen` → `pki/ca.crt`).
+
+## Безопасность
+
+- Секреты (ссылка подписки, пароли VPN) — только в `config.json` с правами 0600.
+- Логи проходят цензуру: URL/UUID/токены не попадают в лог (`internal/logx`).
+- HWID генерируется собственным идентификатором шлюза по задокументированному
+  алгоритму INCY (без копирования чужих устройств).
+- Administrative интерфейсы слушают только 127.0.0.1; VPN-порты не открываются
+  в интернет без явной настройки.
+- Проверка конфига перед применением; при ошибке — откат к рабочей версии.
+
+## Сборка
+
+```bash
+scripts/build.sh          # android/arm64 + android/arm + linux/arm64 + host
+go test ./...             # юнит-тесты (парсер, HWID, логи, регионы, xray, control)
+```
+
+Ограничения устройства учтены: статический Go-бинарий (~8 МБ), без glibc
+(работает на Bionic), минимальный polling (watchdog 20 c, автообновление
+подписки по интервалу провайдера), корректное завершение по SIGTERM.
+
+## Известные ограничения
+
+- strongSwan не поставляется готовым для Android — собирается по рецепту
+  `scripts/build-strongswan-android.sh` (или из Termux/chroot). Без `charon`
+  шлюз работает как прокси-only: `vgw doctor` покажет статус.
+- TPROXY для UDP зависит от ядра X96 Mini; если ядро его не поддерживает,
+  UDP (кроме DNS через туннель) блокируется kill-switch'ом — утечек нет.
+- AmneziaWG/WireGuard-ссылки подписки распознаются, но пропускаются с
+  предупреждением (xray не поддерживает obfuscation AWG).
