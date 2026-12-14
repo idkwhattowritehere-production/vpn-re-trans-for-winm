@@ -48,14 +48,24 @@ type XrayConfig struct {
 }
 
 type DeviceConfig struct {
-	ID       string `json:"id"`
-	HWID     string `json:"hwid"`
-	Model    string `json:"model"`
-	OSVer    string `json:"osVersion"`
-	Client   string `json:"client"`
-	ClVer    string `json:"clientVersion"`
-	Locale   string `json:"locale"`
-	SendHWID bool   `json:"sendHwid"`
+	ID           string `json:"id"`
+	HwidOverride string `json:"hwidOverride,omitempty"`
+	HWID         string `json:"hwid"`
+	Model        string `json:"model"`
+	OSVer        string `json:"osVersion"`
+	Client       string `json:"client"`
+	ClVer        string `json:"clientVersion"`
+	Locale       string `json:"locale"`
+	SendHWID     bool   `json:"sendHwid"`
+}
+
+// EffectiveHWID returns the manually specified HWID when set, otherwise the
+// auto-generated one.
+func (d *DeviceConfig) EffectiveHWID() string {
+	if d.HwidOverride != "" {
+		return d.HwidOverride
+	}
+	return d.HWID
 }
 
 type Config struct {

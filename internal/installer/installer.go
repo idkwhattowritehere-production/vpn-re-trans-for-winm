@@ -277,8 +277,13 @@ func ShowConfig(c *config.Config) int {
 		"autoFallback":        c.AutoFallback,
 		"vpn":                 c.VPN,
 		"xray":                c.Xray,
-		"device":              map[string]any{"hwidShort": short(c.Device.HWID), "model": c.Device.Model, "osVersion": c.Device.OSVer},
-		"home":                c.Home,
+		"device": map[string]any{
+			"hwidShort":  short(c.Device.EffectiveHWID()),
+			"hwidSource": hwidSource(c),
+			"model":      c.Device.Model,
+			"osVersion":  c.Device.OSVer,
+		},
+		"home": c.Home,
 	}, "", "  ")
 	fmt.Println(string(data))
 	return 0
@@ -292,6 +297,13 @@ func redactURL(u string) string {
 		return u[:i] + "?<redacted>"
 	}
 	return u
+}
+
+func hwidSource(c *config.Config) string {
+	if c.Device.HwidOverride != "" {
+		return "manual"
+	}
+	return "auto"
 }
 
 func short(h string) string {

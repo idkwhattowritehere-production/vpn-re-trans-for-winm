@@ -33,6 +33,7 @@ scripts/install-device.sh
 # 2. На устройстве (adb shell, su):
 vgw install                                  # xray под ABI устройства
 vgw config sub 'https://s.elix.lol/sub/...'  # ссылка подписки
+vgw config set-hwid 39DA3CB6-89A5-300C-1494-EDBB0F5F27F6  # ручной HWID (см. docs/INCY.md)
 vgw config set-vpn-user phone MyPassword123  # пользователь IKEv2
 vgw vpn certgen                              # CA + серверный сертификат
 vgw autostart install                        # автозапуск (Magisk/KernelSU service.d)

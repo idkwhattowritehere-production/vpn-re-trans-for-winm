@@ -71,9 +71,9 @@ func (f *Fetcher) incyHeaders(req *http.Request) {
 	req.Header.Set("x-device-locale", locale)
 	req.Header.Set("x-client", client)
 	if f.Device.SendHWID {
-		if f.Device.HWID != "" {
-			req.Header.Set("x-hwid", f.Device.HWID)
-			req.Header.Set("X-Device-ID", f.Device.HWID)
+		if hwid := f.Device.EffectiveHWID(); hwid != "" {
+			req.Header.Set("x-hwid", hwid)
+			req.Header.Set("X-Device-ID", hwid)
 		}
 		req.Header.Set("x-device-os", "Android")
 		req.Header.Set("x-ver-os", osv)
