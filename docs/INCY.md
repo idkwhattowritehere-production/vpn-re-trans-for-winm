@@ -64,6 +64,21 @@ hwid     = hashToUuid(SHA256("incy_hwid_" + deviceId))   // 8-4-4-4-12, верх
 Если провайдер требует привязку через Premium API (`alwaysHwidEnable`),
 заголовки `x-hwid`/`X-Device-ID` отправляются всегда (флаг `device.sendHwid`).
 
+### Ручной HWID (`hwidOverride`)
+
+HWID можно задать вручную — он имеет приоритет над автогенерированным и
+используется в заголовках `x-hwid`/`X-Device-ID` при каждом запросе:
+
+```bash
+vgw config set-hwid 39DA3CB6-89A5-300C-1494-EDBB0F5F27F6  # задать (проверяется формат UUID)
+vgw config clear-hwid                                      # вернуть автогенерированный
+vgw doctor        # покажет источник: manual / auto
+vgw config show   # поле device.hwidOverride
+```
+
+Значение хранится в `config.json` (0600) как `device.hwidOverride` и никогда
+не попадает в логи (см. `internal/logx`).
+
 ## Premium API
 
 Изучен (см. `docs.incy.cc/en/premium-api/`): endpoint

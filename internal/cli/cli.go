@@ -89,7 +89,7 @@ func printHelp(w io.Writer) {
   vgw ping
   vgw logs [gateway|xray|charon] [-f]
   vgw vpn status|clients|on|off|certgen
-  vgw config [show|sub <url>|set <key> <value>|set-vpn-user <name> <pass>]
+  vgw config [show|sub <url>|set <key> <value>|set-vpn-user <name> <pass>|set-hwid <UUID>|clear-hwid]
   vgw install [--bin <xray|strongswan>]
   vgw doctor
   vgw autostart install|remove
@@ -683,6 +683,29 @@ func cmdConfig(rest []string) int {
 			return 2
 		}
 		return installer.SetKey(c, rest[1], rest[2])
+	case "set-hwid":
+		if len(rest) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: vgw config set-hwid <UUID>")
+			return 2
+		}
+		h := strings.ToUpper(strings.TrimSpace(rest[1]))
+		if len(h) != 36 || strings.Count(h, "-") != 4 {
+			fmt.Fprintln(os.Stderr, "HWID must be a UUID (8-4-4-4-12), got:", rest[1])
+			return 2
+		}
+		c.Device.HwidOverride = h
+		if err := c.Save(); err != nil {
+			return 1
+		}
+		fmt.Println("HWID set (используется во всех запросах подписки)")
+		return 0
+	case "clear-hwid":
+		c.Device.HwidOverride = ""
+		if err := c.Save(); err != nil {
+			return 1
+		}
+		fmt.Println("HWID override cleared — используется автосгенерированный")
+		return 0
 	case "set-vpn-user":
 		if len(rest) < 3 {
 			fmt.Fprintln(os.Stderr, "usage: vgw config set-vpn-user <name> <password>")

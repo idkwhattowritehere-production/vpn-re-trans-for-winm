@@ -47,7 +47,12 @@ func Run(c *config.Config) int {
 	add("config dir writable", dirWritable(c.Home), c.Home)
 	add("subscription URL", c.SubscriptionURL != "", shortURL(c.SubscriptionURL))
 	add("VPN users", len(c.VPN.Users) > 0, fmt.Sprintf("%d users", len(c.VPN.Users)))
-	add("device HWID", c.Device.HWID != "", shortID(c.Device.HWID))
+	hwid := c.Device.EffectiveHWID()
+	src := "auto"
+	if c.Device.HwidOverride != "" {
+		src = "manual"
+	}
+	add("device HWID", hwid != "", src+" "+shortID(hwid))
 
 	failed := 0
 	fmt.Println("VLESS Gateway doctor")
