@@ -3,6 +3,7 @@ package sub
 import (
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"vgw/internal/config"
 	"vgw/internal/logx"
+	"vgw/internal/netfix"
 )
 
 // Fetcher downloads subscriptions with the INCY-compatible request profile
@@ -32,6 +34,7 @@ func NewFetcher(dev config.DeviceConfig) *Fetcher {
 				MaxIdleConns:        4,
 				IdleConnTimeout:     30 * time.Second,
 				TLSHandshakeTimeout: 10 * time.Second,
+				TLSClientConfig:     &tls.Config{RootCAs: netfix.RootCAs()},
 			},
 		},
 		Device: dev,
@@ -70,14 +73,14 @@ func (f *Fetcher) incyHeaders(req *http.Request) {
 	req.Header.Set("x-app-version", ver)
 	req.Header.Set("x-device-locale", locale)
 	req.Header.Set("x-client", client)
+	req.Header.Set("x-device-os", "Android")
+	req.Header.Set("x-ver-os", osv)
+	req.Header.Set("x-device-model", model)
 	if f.Device.SendHWID {
 		if hwid := f.Device.EffectiveHWID(); hwid != "" {
 			req.Header.Set("x-hwid", hwid)
 			req.Header.Set("X-Device-ID", hwid)
 		}
-		req.Header.Set("x-device-os", "Android")
-		req.Header.Set("x-ver-os", osv)
-		req.Header.Set("x-device-model", model)
 	}
 }
 

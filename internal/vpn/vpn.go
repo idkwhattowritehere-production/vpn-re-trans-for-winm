@@ -62,24 +62,27 @@ func (m *Manager) WriteConfigs(serverIP string) error {
 	_ = sub
 	ssConf := fmt.Sprintf(`charon {
   load_modular = yes
+  load = kernel-libipsec kernel-netlink socket-default vici eap-identity eap-mschapv2 pem pkcs1 x509 openssl random nonce hmac sha1 sha2 aes updown
   plugins {
-    include %s/charon.plugins
     kernel-libipsec {
       tun_device = tun_vgw
     }
     vici {
-      socket = %s/charon.vici
+      socket = unix://%s/charon.vici
     }
   }
   filelog {
-    %s {
+    charon {
+      path = %s
       time_format = %%T
       default = 1
     }
   }
 }
-include %s/charon.plugins
-`, c.SwDir(), c.RunDir(), c.CharonLog(), c.SwDir())
+swanctl {
+  socket = unix://%s/charon.vici
+}
+`, c.RunDir(), c.CharonLog(), c.RunDir())
 	if err := os.WriteFile(filepath.Join(c.SwDir(), "strongswan.conf"), []byte(ssConf), 0600); err != nil {
 		return err
 	}

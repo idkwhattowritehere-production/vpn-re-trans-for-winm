@@ -17,6 +17,8 @@ REPO="idkwhattowritehere-production/vpn-re-trans-for-winm"
 BASE="https://raw.githubusercontent.com/$REPO/main/bin"
 DEST="/data/adb/vless-gateway"
 DEVICE_HWID="39DA3CB6-89A5-300C-1494-EDBB0F5F27F6"
+DEVICE_MODEL="samsung SM-A245F"
+DEVICE_OSVER="16"
 
 C_Y="\033[1;36m"; C_R="\033[0;31m"; C_G="\033[0;32m"; C_N="\033[0m"
 msg()  { printf "${C_Y}[vgw]${C_N} %s\n" "$*"; }
@@ -94,8 +96,8 @@ if [ "$ON_DEVICE" = "1" ]; then
 	chmod 755 "$TMP" && mv "$TMP" "$DEST/bin/vgw"
 	ok "vgw установлен: $DEST/bin/vgw"
 
-	if "$DEST/bin/vgw" config set-hwid "$DEVICE_HWID" >/dev/null 2>&1; then
-		ok "HWID задан: $DEVICE_HWID"
+	if "$DEST/bin/vgw" config set-hwid "$DEVICE_HWID" "$DEVICE_MODEL" "$DEVICE_OSVER" >/dev/null 2>&1; then
+		ok "HWID задан: $DEVICE_HWID ($DEVICE_MODEL, Android $DEVICE_OSVER)"
 	fi
 	"$DEST/bin/vgw" doctor || true
 	next_steps
@@ -119,8 +121,8 @@ verify_sha "vgw-android-arm64" "$TMP"
 "$ADB" shell "su -c 'cp /data/local/tmp/vgw $DEST/bin/vgw && chmod 755 $DEST/bin/vgw && rm /data/local/tmp/vgw'"
 ok "vgw установлен на устройство: $DEST/bin/vgw"
 
-"$ADB" shell "su -c '$DEST/bin/vgw config set-hwid $DEVICE_HWID'" >/dev/null 2>&1 && \
-	ok "HWID задан: $DEVICE_HWID"
+"$ADB" shell "su -c '$DEST/bin/vgw config set-hwid $DEVICE_HWID \"$DEVICE_MODEL\" $DEVICE_OSVER'" >/dev/null 2>&1 && \
+	ok "HWID задан: $DEVICE_HWID ($DEVICE_MODEL, Android $DEVICE_OSVER)"
 
 msg "проверки устройства:"
 "$ADB" shell "su -c '$DEST/bin/vgw doctor'" || true

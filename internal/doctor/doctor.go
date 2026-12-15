@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"vgw/internal/config"
+	"vgw/internal/netfix"
 )
 
 type check struct {
@@ -53,6 +54,7 @@ func Run(c *config.Config) int {
 		src = "manual"
 	}
 	add("device HWID", hwid != "", src+" "+shortID(hwid))
+	add("DNS/certs", true, netfix.Describe())
 
 	failed := 0
 	fmt.Println("VLESS Gateway doctor")

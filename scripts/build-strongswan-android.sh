@@ -34,38 +34,42 @@ fi
 [ -d "strongswan-$SWAN_VERSION" ] || tar xf "strongswan-$SWAN_VERSION.tar.bz2"
 cd "strongswan-$SWAN_VERSION"
 
+# NDK r19+ unified headers: src/include/linux/udp.h redefines struct udphdr
+# already declared by bionic netinet/udp.h -> guard it out.
+UDP_H="src/include/linux/udp.h"
+if [ -f "$UDP_H" ] && ! grep -q "_NETINET_UDP_H" "$UDP_H"; then
+  sed -i '1i #ifndef _NETINET_UDP_H\n#define _NETINET_UDP_H' "$UDP_H"
+  printf '#endif\n' >> "$UDP_H"
+fi
+
+LIBSSL="$($TOOLCHAIN/bin/${HOST}${API}-clang -print-file-name=libssl.so 2>/dev/null || true)"
+OPENSSL_ARGS=()
+if [ -n "$LIBSSL" ] && [ "$LIBSSL" != "libssl.so" ]; then
+  OPENSSL_DIR="$(dirname "$(dirname "$LIBSSL")")"
+  OPENSSL_ARGS=(--enable-openssl --with-openssl="$OPENSSL_DIR")
+fi
+
+# --enable-monolithic: with disabled defaults charon must be built self-contained,
+# otherwise it looks for .so plugins at runtime and fails to start.
 ./configure \
   --host="$HOST" \
   --prefix="$OUT" \
   --sysconfdir="$OUT/etc" \
   --disable-defaults \
+  --enable-monolithic \
   --enable-charon \
   --enable-swanctl \
   --enable-vici \
   --enable-kernel-libipsec \
+  --enable-kernel-netlink \
   --enable-socket-default \
-  --enable-kernel-netlink=no \
   --enable-eap-mschapv2 \
   --enable-eap-identity \
   --enable-pem \
   --enable-pkcs1 \
   --enable-x509 \
-  --enable-openssl \
-  --with-openssl="$(dirname "$(dirname "$("$TOOLCHAIN/bin/${HOST}${API}-clang" -print-file-name=libssl.so 2>/dev/null || true))")" 2>/dev/null || \
-  ./configure \
-  --host="$HOST" \
-  --prefix="$OUT" \
-  --sysconfdir="$OUT/etc" \
-  --disable-defaults \
-  --enable-charon \
-  --enable-swanctl \
-  --enable-vici \
-  --enable-kernel-libipsec \
-  --enable-socket-default \
-  --enable-kernel-netlink=no \
-  --enable-eap-mschapv2 \
-  --enable-eap-identity \
-  --enable-pem --enable-pkcs1 --enable-x509
+  --enable-updown \
+  "${OPENSSL_ARGS[@]}"
 
 make -j"$(nproc)"
 make install

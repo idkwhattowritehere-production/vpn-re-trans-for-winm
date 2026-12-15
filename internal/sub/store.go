@@ -141,6 +141,9 @@ func sameNode(a, b Node) bool {
 }
 
 func (s *Store) persist(snap *Snapshot) error {
+	if err := os.MkdirAll(s.cfg.DataDir(), 0700); err != nil {
+		return err
+	}
 	if err := os.WriteFile(s.cfg.SubRawFile(), snap.RawBody, 0600); err != nil {
 		return err
 	}

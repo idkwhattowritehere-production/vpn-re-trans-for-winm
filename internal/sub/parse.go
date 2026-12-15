@@ -68,15 +68,41 @@ func Parse(body []byte) (*Snapshot, error) {
 	if len(s.Nodes) == 0 {
 		return nil, fmt.Errorf("no servers found in subscription body")
 	}
+	kept := s.Nodes[:0]
+	for _, n := range s.Nodes {
+		if isPlaceholder(n) {
+			s.Warnings = append(s.Warnings,
+				fmt.Sprintf("провайдер вернул заглушку %s:%d (проверьте заголовки/HWID профиля)", n.Host, n.Port))
+			continue
+		}
+		kept = append(kept, n)
+	}
+	s.Nodes = kept
+	if len(s.Nodes) == 0 {
+		return nil, fmt.Errorf("подписка содержит только заглушки 0.0.0.0:1 — провайдер отклонил профиль клиента (заголовки/HWID)")
+	}
 	for i := range s.Nodes {
 		n := &s.Nodes[i]
 		if n.ID == "" {
-			sum := sha256.Sum256([]byte(n.Link))
+			key := n.Link
+			if key == "" {
+				key = n.Proto + "|" + n.Host + "|" + strconv.Itoa(n.Port) + "|" + n.Name
+			}
+			sum := sha256.Sum256([]byte(key))
 			n.ID = hex.EncodeToString(sum[:8])
 		}
 		splitName(n)
 	}
 	return s, nil
+}
+
+// isPlaceholder reports provider stubs like 0.0.0.0:1 that appear when the
+// INCY profile (headers/HWID) is rejected or quota is exhausted.
+func isPlaceholder(n Node) bool {
+	if n.Host == "" || n.Host == "0.0.0.0" || n.Host == "127.0.0.1" || n.Host == "::1" {
+		return true
+	}
+	return n.Port <= 1
 }
 
 // decodeBase64Lines tries to decode every line as base64 and concatenates

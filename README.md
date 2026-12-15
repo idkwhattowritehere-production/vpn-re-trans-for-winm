@@ -126,6 +126,12 @@ go test ./...             # юнит-тесты (парсер, HWID, логи, �
 (работает на Bionic), минимальный polling (watchdog 20 c, автообновление
 подписки по интервалу провайдера), корректное завершение по SIGTERM.
 
+Для 32-битных прошивок (armeabi-v7a) сборка идёт как `GOOS=linux GOARCH=arm
+GOARM=7` — чистый статический ELF без интерпретатора, запускается на Bionic
+напрямую. На Android без `/etc/resolv.conf` и `/etc/ssl/certs` vgw использует
+встроенный резолвер (1.1.1.1/8.8.8.8) и загружает сертификаты из
+`/system/etc/security/cacerts` и apex-пути conscrypt (см. `internal/netfix`).
+
 ## Известные ограничения
 
 - strongSwan не поставляется готовым для Android — собирается по рецепту

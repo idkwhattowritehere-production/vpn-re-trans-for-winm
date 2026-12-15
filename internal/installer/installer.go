@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"vgw/internal/config"
+	"vgw/internal/netfix"
 	"vgw/internal/vpn"
 )
 
@@ -244,7 +246,10 @@ func verifyDigest(dgst []byte, data []byte) error {
 func apiGet(url string) ([]byte, error) {
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	c := &http.Client{Timeout: 20 * time.Second}
+	c := &http.Client{
+		Timeout:   20 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: netfix.RootCAs()}},
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -254,7 +259,10 @@ func apiGet(url string) ([]byte, error) {
 }
 
 func httpGet(url string) ([]byte, error) {
-	c := &http.Client{Timeout: 300 * time.Second}
+	c := &http.Client{
+		Timeout:   300 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: netfix.RootCAs()}},
+	}
 	resp, err := c.Get(url)
 	if err != nil {
 		return nil, err
@@ -331,6 +339,14 @@ func SetKey(c *config.Config, key, val string) int {
 		c.RegionPreference = val
 	case "tproxy":
 		c.Xray.TProxyMode = val
+	case "model":
+		c.Device.Model = val
+	case "osVersion":
+		c.Device.OSVer = val
+	case "locale":
+		c.Device.Locale = val
+	case "clientVersion":
+		c.Device.ClVer = val
 	default:
 		fmt.Fprintln(os.Stderr, "unknown key:", key)
 		return 2

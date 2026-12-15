@@ -70,7 +70,8 @@ HWID можно задать вручную — он имеет приорите
 используется в заголовках `x-hwid`/`X-Device-ID` при каждом запросе:
 
 ```bash
-vgw config set-hwid 39DA3CB6-89A5-300C-1494-EDBB0F5F27F6  # задать (проверяется формат UUID)
+vgw config set-hwid 39DA3CB6-89A5-300C-1494-EDBB0F5F27F6 \
+                     'samsung SM-A245F' 16  # UUID + модель/OS для согласованного профиля
 vgw config clear-hwid                                      # вернуть автогенерированный
 vgw doctor        # покажет источник: manual / auto
 vgw config show   # поле device.hwidOverride
@@ -78,6 +79,13 @@ vgw config show   # поле device.hwidOverride
 
 Значение хранится в `config.json` (0600) как `device.hwidOverride` и никогда
 не попадает в логи (см. `internal/logx`).
+
+Если провайдер отклоняет профиль, он может отдать заглушки `0.0.0.0:1` —
+vgw отфильтровывает их и пишет warning; при сплошных заглушках обновление
+считается неудачным и остаётся последняя рабочая версия подписки.
+Заголовки `x-device-os`/`x-ver-os`/`x-device-model` отправляются всегда;
+модель/OS можно задать через `set-hwid <UUID> <model> <osVer>` или
+`vgw config set model|osVersion|locale|clientVersion <value>`.
 
 ## Premium API
 

@@ -242,7 +242,9 @@ func (m *Manager) Start(ctx context.Context, n sub.Node) error {
 	defer m.mu.Unlock()
 
 	conf := filepath.Join(m.cfg.RunDir(), "xray-config.json")
-	newConf := conf + ".new"
+	// Xray-core v26+ rejects unknown file extensions (exit 23) even with
+	// -format json, so the candidate must keep a .json extension.
+	newConf := filepath.Join(m.cfg.RunDir(), "xray-config.new.json")
 	data, err := m.BuildConfig(n)
 	if err != nil {
 		return err

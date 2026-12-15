@@ -22,6 +22,7 @@ import (
 	"vgw/internal/hwid"
 	"vgw/internal/installer"
 	"vgw/internal/logx"
+	"vgw/internal/netfix"
 	"vgw/internal/probe"
 	"vgw/internal/region"
 	"vgw/internal/sub"
@@ -29,6 +30,7 @@ import (
 )
 
 func Run(args []string) int {
+	netfix.Setup()
 	if len(args) == 0 {
 		return runTUI()
 	}
@@ -89,7 +91,7 @@ func printHelp(w io.Writer) {
   vgw ping
   vgw logs [gateway|xray|charon] [-f]
   vgw vpn status|clients|on|off|certgen
-  vgw config [show|sub <url>|set <key> <value>|set-vpn-user <name> <pass>|set-hwid <UUID>|clear-hwid]
+  vgw config [show|sub <url>|set <key> <value>|set-vpn-user <name> <pass>|set-hwid <UUID> [model] [osVer]|clear-hwid]
   vgw install [--bin <xray|strongswan>]
   vgw doctor
   vgw autostart install|remove
@@ -685,7 +687,7 @@ func cmdConfig(rest []string) int {
 		return installer.SetKey(c, rest[1], rest[2])
 	case "set-hwid":
 		if len(rest) < 2 {
-			fmt.Fprintln(os.Stderr, "usage: vgw config set-hwid <UUID>")
+			fmt.Fprintln(os.Stderr, "usage: vgw config set-hwid <UUID> [model] [osVersion]")
 			return 2
 		}
 		h := strings.ToUpper(strings.TrimSpace(rest[1]))
@@ -694,10 +696,20 @@ func cmdConfig(rest []string) int {
 			return 2
 		}
 		c.Device.HwidOverride = h
+		c.Device.SendHWID = true
+		if len(rest) > 2 && rest[2] != "" {
+			c.Device.Model = rest[2]
+		}
+		if len(rest) > 3 && rest[3] != "" {
+			c.Device.OSVer = rest[3]
+		}
 		if err := c.Save(); err != nil {
 			return 1
 		}
 		fmt.Println("HWID set (используется во всех запросах подписки)")
+		if len(rest) > 2 && rest[2] != "" {
+			fmt.Println("device model:", c.Device.Model, "| os:", c.Device.OSVer)
+		}
 		return 0
 	case "clear-hwid":
 		c.Device.HwidOverride = ""
