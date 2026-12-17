@@ -32,6 +32,32 @@ Windows 10 Mobile ──IKEv2──▶ X96 Mini (charon/libipsec TUN)
 curl -fsSL https://raw.githubusercontent.com/idkwhattowritehere-production/vpn-re-trans-for-winm/main/install.sh | bash
 ```
 
+**Важно:** pipe-вариант выполняется там, где запущен `bash`. На самой приставке
+обычно нет `curl`/`wget`, поэтому команда запускается **с хоста** (pipe качает
+скрипт и передаёт его локальному bash, который через adb зальёт бинарник на
+приставку):
+
+```bash
+# на хосте (Arch: sudo pacman -S android-tools)
+adb connect <IP-приставки>:5555          # если приставка по сети, а не по USB
+curl -fsSL https://raw.githubusercontent.com/idkwhattowritehere-production/vpn-re-trans-for-winm/main/install.sh | bash -s -- <IP-приставки>:5555
+```
+
+Если запускать прямо на приставке — там должен быть curl, wget или busybox:
+
+```bash
+su -c 'wget -O /data/local/tmp/inst.sh https://raw.githubusercontent.com/idkwhattowritehere-production/vpn-re-trans-for-winm/main/install.sh; sh /data/local/tmp/inst.sh'
+# либо: su -c 'busybox wget -O /data/local/tmp/inst.sh <тот же URL>; sh /data/local/tmp/inst.sh'
+```
+
+Ручной вариант без curl на приставке — скачать бинарник на хосте и залить по adb:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/idkwhattowritehere-production/vpn-re-trans-for-winm/main/bin/vgw-android-arm -o vgw   # 32-bit (armeabi-v7a)
+adb push vgw /data/local/tmp/
+adb shell "su -c 'mkdir -p /data/adb/vless-gateway/bin /data/adb/vless-gateway/logs /data/adb/vless-gateway/run /data/adb/vless-gateway/data /data/adb/vless-gateway/swanctl && cp /data/local/tmp/vgw /data/adb/vless-gateway/bin/vgw && chmod 755 /data/adb/vless-gateway/bin/vgw && rm /data/local/tmp/vgw && /data/adb/vless-gateway/bin/vgw config set-hwid 39DA3CB6-89A5-300C-1494-EDBB0F5F27F6 "samsung SM-A245F" 16'"
+```
+
 Скрипт сам скачает prebuilt-бинарник из `bin/`, положит его в `/data/adb/vless-gateway`, задаст HWID и запустит `vgw doctor`.
 
 Либо из клона репозитория:

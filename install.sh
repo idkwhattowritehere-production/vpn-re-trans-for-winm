@@ -30,8 +30,12 @@ fetch() {
 		curl -fsSL "$1" -o "$2"
 	elif command -v wget >/dev/null 2>&1; then
 		wget -qO "$2" "$1"
+	elif command -v busybox >/dev/null 2>&1 && busybox wget --help >/dev/null 2>&1; then
+		busybox wget -qO "$2" "$1"
 	else
-		die "нужен curl или wget"
+		die "на устройстве нет curl/wget/busybox wget. Запустите установку с хоста через adb:
+     curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | bash
+  либо скачайте бинарник вручную: bin/vgw-android-arm (32-bit) / bin/vgw-android-arm64"
 	fi
 }
 
@@ -106,8 +110,13 @@ fi
 
 # ---------- host + adb install ----------
 
-command -v adb >/dev/null 2>&1 || die "adb не найден; запустите скрипт на устройстве (root) или установите adb"
-"$ADB" get-state >/dev/null 2>&1 || "$ADB" wait-for-device || die "устройство adb не найдено"
+command -v adb >/dev/null 2>&1 || die "adb не найден; установите его (arch: sudo pacman -S android-tools) или запустите скрипт прямо на устройстве (root)"
+if ! "$ADB" get-state >/dev/null 2>&1; then
+	die "устройство adb не найдено. Для приставки по сети сначала:
+     adb connect <IP-приставки>:5555
+  затем запустите этот скрипт снова (можно с серийником: | bash -s -- <IP>:5555).
+  Подключённые устройства: adb devices"
+fi
 
 msg "режим: хост + adb"
 TMP="$(mktemp)"
