@@ -286,9 +286,14 @@ func (m *Manager) Start(ctx context.Context, n sub.Node) error {
 }
 
 func (m *Manager) testConfig(path string) error {
-	c := exec.Command(m.cfg.XrayBin(), "run", "-test", "-c", path)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, m.cfg.XrayBin(), "run", "-test", "-c", path)
 	out, err := c.CombinedOutput()
 	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("config validation timed out (xray did not answer in 15s)")
+		}
 		return fmt.Errorf("%s: %s", strings.TrimSpace(err.Error()), logx.Redact(string(out)))
 	}
 	return nil
@@ -328,7 +333,9 @@ func (m *Manager) Running() bool {
 
 // Stats queries traffic counters via the local gRPC API using the xray CLI.
 func (m *Manager) Stats() (up, down int64, err error) {
-	c := exec.Command(m.cfg.XrayBin(), "api", "statsquery",
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, m.cfg.XrayBin(), "api", "statsquery",
 		"--server", "127.0.0.1:"+strconv.Itoa(m.cfg.Xray.APIPort), "-pattern", "")
 	out, err := c.Output()
 	if err != nil {

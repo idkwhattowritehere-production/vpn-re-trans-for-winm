@@ -242,15 +242,18 @@ func (s *Supervisor) startVPN(ctx context.Context) {
 	if !s.cfg.VPN.Enabled {
 		return
 	}
+	logx.Infof("vpn: preparing config")
 	lanIP := detectLANIP()
 	if err := s.vpn.WriteConfigs(lanIP); err != nil {
 		s.setErr("vpn config: " + err.Error())
 		return
 	}
+	logx.Infof("vpn: starting charon")
 	if err := s.vpn.Start(); err != nil {
 		s.setErr("vpn: " + err.Error())
 		return
 	}
+	logx.Infof("vpn: detecting router capabilities")
 	if err := s.router.Detect(); err != nil {
 		s.setErr("router: " + err.Error())
 		return
@@ -259,6 +262,7 @@ func (s *Supervisor) startVPN(ctx context.Context) {
 		logx.Warnf("%v (rules will apply when a client connects)", err)
 		return
 	}
+	logx.Infof("vpn: applying routing rules")
 	if err := s.router.Apply(); err != nil {
 		s.setErr("router apply: " + err.Error())
 	}

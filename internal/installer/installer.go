@@ -204,12 +204,14 @@ func detectABI() string {
 }
 
 // xrayAssetFor maps ABI -> official Xray-core release asset.
+// Note: there is no Xray-android-32 release asset; the linux/arm32-v7a build
+// is a static Go binary and runs on Android (Bionic) without changes.
 func xrayAssetFor(abi string) (string, bool) {
 	switch {
 	case strings.Contains(abi, "arm64"):
 		return "Xray-android-64.zip", true
-	case strings.Contains(abi, "armeabi"):
-		return "Xray-android-32.zip", true
+	case strings.Contains(abi, "armeabi"), strings.Contains(abi, "armv7"), strings.Contains(abi, "arm"):
+		return "Xray-linux-arm32-v7a.zip", true
 	case strings.Contains(abi, "x86_64"), strings.Contains(abi, "amd64"):
 		return "Xray-linux-64.zip", true
 	case strings.Contains(abi, "x86"):

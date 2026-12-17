@@ -4,10 +4,12 @@
 package router
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"vgw/internal/config"
 	"vgw/internal/logx"
@@ -24,9 +26,19 @@ func New(cfg *config.Config) *Router {
 	return &Router{cfg: cfg}
 }
 
+// suCmd runs a shell command as root with a hard timeout: on some devices
+// iptables/ip can block on the xtables lock, which used to freeze the
+// whole daemon (all execs here are bounded).
+func suCmd(timeout time.Duration, shell string) *exec.Cmd {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	c := exec.CommandContext(ctx, "su", "-c", shell)
+	_ = cancel // CommandContext kills on timeout; cancel kept alive by ctx
+	return c
+}
+
 func (r *Router) iptArgs(args ...string) *exec.Cmd {
 	full := append([]string{r.ipt}, args...)
-	return exec.Command("su", "-c", strings.Join(full, " "))
+	return suCmd(10*time.Second, strings.Join(full, " "))
 }
 
 // Detect finds iptables and the client TUN interface.
@@ -40,7 +52,7 @@ func (r *Router) Detect() error {
 	if r.ipt == "" {
 		return fmt.Errorf("iptables not found on device")
 	}
-	if out, err := exec.Command("su", "-c", "sh -c 'iptables -t mangle -N VGW_TPROXY_TEST 2>/dev/null && iptables -t mangle -A VGW_TPROXY_TEST -p udp -j TPROXY --on-port 15002 2>/dev/null && iptables -t mangle -D VGW_TPROXY_TEST -p udp -j TPROXY --on-port 15002 2>/dev/null; iptables -t mangle -X VGW_TPROXY_TEST 2>/dev/null; echo OK'").CombinedOutput(); err == nil && strings.Contains(string(out), "OK") {
+	if out, err := suCmd(10*time.Second, "sh -c 'iptables -t mangle -N VGW_TPROXY_TEST 2>/dev/null && iptables -t mangle -A VGW_TPROXY_TEST -p udp -j TPROXY --on-port 15002 2>/dev/null && iptables -t mangle -D VGW_TPROXY_TEST -p udp -j TPROXY --on-port 15002 2>/dev/null; iptables -t mangle -X VGW_TPROXY_TEST 2>/dev/null; echo OK'").CombinedOutput(); err == nil && strings.Contains(string(out), "OK") {
 		r.tproxy = true
 	}
 	return nil
@@ -54,7 +66,7 @@ func (r *Router) SetClientIF(name string) { r.clientIF = name }
 // DetectClientIF finds the interface that owns the VPN gateway address.
 func (r *Router) DetectClientIF() (string, error) {
 	subnetGW := gatewayIP(r.cfg.VPN.Subnet)
-	out, err := exec.Command("su", "-c", "ip -o addr show").Output()
+	out, err := suCmd(5*time.Second, "ip -o addr show").Output()
 	if err != nil {
 		return "", err
 	}
@@ -165,7 +177,7 @@ func (r *Router) RemoveAll() {
 		}
 	}
 	// ip route for TPROXY marks
-	_ = exec.Command("su", "-c", "ip rule del fwmark 1 lookup 100 2>/dev/null; ip route del local 0.0.0.0/0 dev lo table 100 2>/dev/null").Run()
+	_ = suCmd(5*time.Second, "ip rule del fwmark 1 lookup 100 2>/dev/null; ip route del local 0.0.0.0/0 dev lo table 100 2>/dev/null").Run()
 }
 
 // ApplyTProxyRouting adds policy routing needed for TPROXY mode.
@@ -173,12 +185,12 @@ func (r *Router) ApplyTProxyRouting() {
 	if !r.tproxy {
 		return
 	}
-	_ = exec.Command("su", "-c", "ip rule add fwmark 1 lookup 100").Run()
-	_ = exec.Command("su", "-c", "ip route add local 0.0.0.0/0 dev lo table 100").Run()
+	_ = suCmd(5*time.Second, "ip rule add fwmark 1 lookup 100").Run()
+	_ = suCmd(5*time.Second, "ip route add local 0.0.0.0/0 dev lo table 100").Run()
 }
 
 func (r *Router) WANInterface() string {
-	out, err := exec.Command("su", "-c", "ip route show default").Output()
+	out, err := suCmd(5*time.Second, "ip route show default").Output()
 	if err != nil {
 		return ""
 	}

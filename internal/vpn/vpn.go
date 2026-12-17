@@ -3,6 +3,7 @@
 package vpn
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -62,7 +63,7 @@ func (m *Manager) WriteConfigs(serverIP string) error {
 	_ = sub
 	ssConf := fmt.Sprintf(`charon {
   load_modular = yes
-  load = kernel-libipsec kernel-netlink socket-default vici eap-identity eap-mschapv2 pem pkcs1 x509 openssl random nonce hmac sha1 sha2 aes updown
+  load = kernel-libipsec kernel-netlink socket-default vici eap-identity eap-mschapv2 pem pkcs1 x509 pubkey revocation nonce random hmac sha1 sha2 md4 md5 aes des gmp updown
   plugins {
     kernel-libipsec {
       tun_device = tun_vgw
@@ -259,7 +260,7 @@ func certFromPEM(path string) (*x509.Certificate, error) {
 func (m *Manager) Start() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Running() {
+	if m.runningLocked() {
 		return nil
 	}
 	if !m.Available() {
@@ -277,6 +278,7 @@ func (m *Manager) Start() error {
 		return fmt.Errorf("start charon: %w", err)
 	}
 	m.cmd = cmd
+	logx.Infof("charon started (pid %d)", cmd.Process.Pid)
 	if err := m.waitVici(10 * time.Second); err != nil {
 		return err
 	}
@@ -302,10 +304,15 @@ func (m *Manager) waitVici(d time.Duration) error {
 func (m *Manager) swanctl(args ...string) error {
 	c := m.cfg
 	env := append(os.Environ(), "STRONGSWAN_CONF="+filepath.Join(c.SwDir(), "strongswan.conf"))
-	cmd := exec.Command(c.SwanctlBin(), args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.SwanctlBin(), args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("swanctl timed out after 15s: %s", strings.TrimSpace(string(out)))
+		}
 		return fmt.Errorf("%s: %s", err.Error(), strings.TrimSpace(string(out)))
 	}
 	return nil
@@ -326,6 +333,12 @@ func (m *Manager) Stop() {
 func (m *Manager) Running() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.runningLocked()
+}
+
+// runningLocked must be called with m.mu held (Start once deadlocked here by
+// calling Running() re-entrantly).
+func (m *Manager) runningLocked() bool {
 	if m.cmd == nil || m.cmd.Process == nil {
 		return false
 	}

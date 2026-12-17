@@ -116,6 +116,14 @@ func runDaemon() int {
 	c := mustConfig()
 	logx.SetFile(c.GatewayLog())
 	logx.EnsureHome()
+	_ = os.MkdirAll(c.RunDir(), 0700)
+	// PID file: gateway status/stop rely on it when the control socket is
+	// unresponsive (e.g. a child process wedge).
+	if err := os.WriteFile(c.PIDFile(), []byte(fmt.Sprintf("%d\n", os.Getpid())), 0600); err != nil {
+		logx.Errorf("pid file: %v", err)
+	}
+	defer os.Remove(c.PIDFile())
+	logx.Infof("daemon pid %d, control socket %s", os.Getpid(), c.ControlSock())
 	if err := installer.EnsureDeviceIdentity(c); err != nil {
 		logx.Errorf("device identity: %v", err)
 		return 1
@@ -165,6 +173,7 @@ func runDaemon() int {
 	}
 
 	go func() {
+		logx.Infof("control RPC ready")
 		if err := control.Serve(ctx, c.ControlSock(), handler); err != nil {
 			logx.Errorf("control socket: %v", err)
 		}
@@ -193,16 +202,24 @@ func cmdGateway(rest []string) int {
 		}
 		return startDetached(c)
 	case "stop":
-		if !daemonAlive(c) {
-			fmt.Println("gateway not running")
-			return 0
+		if daemonAlive(c) {
+			if err := newClient(c).Stop(); err == nil {
+				waitStopped(c, 10*time.Second)
+				fmt.Println("gateway stopped")
+				return 0
+			}
 		}
-		if err := newClient(c).Stop(); err != nil {
-			fmt.Fprintln(os.Stderr, "stop:", err)
-			return 1
+		// RPC path failed: fall back to the PID file (daemon wedged in a
+		// child process but still alive).
+		if pid := readPID(c); pid > 0 {
+			if p, err := os.FindProcess(pid); err == nil {
+				_ = p.Signal(syscall.SIGTERM)
+				waitStopped(c, 10*time.Second)
+				fmt.Println("gateway stopped (SIGTERM via pid file)")
+				return 0
+			}
 		}
-		waitStopped(c, 10*time.Second)
-		fmt.Println("gateway stopped")
+		fmt.Println("gateway not running")
 		return 0
 	case "restart":
 		cmdGateway([]string{"stop"})
@@ -219,6 +236,23 @@ func cmdGateway(rest []string) int {
 func daemonAlive(c *config.Config) bool {
 	_, err := newClient(c).Status(3 * time.Second)
 	return err == nil
+}
+
+// readPID returns the daemon pid from the pid file if that process is alive.
+func readPID(c *config.Config) int {
+	data, err := os.ReadFile(c.PIDFile())
+	if err != nil {
+		return 0
+	}
+	pid := 0
+	fmt.Sscanf(strings.TrimSpace(string(data)), "%d", &pid)
+	if pid <= 0 {
+		return 0
+	}
+	if _, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); err != nil {
+		return 0
+	}
+	return pid
 }
 
 func startDetached(c *config.Config) int {
@@ -255,6 +289,10 @@ func waitStopped(c *config.Config, d time.Duration) {
 func printStatus(c *config.Config, full bool) int {
 	st, err := newClient(c).Status(5 * time.Second)
 	if err != nil {
+		if pid := readPID(c); pid > 0 {
+			fmt.Printf("gateway: RUNNING (pid %d), но control RPC не отвечает — см. logs/gateway.log; перезапуск: vgw gateway restart\n", pid)
+			return 0
+		}
 		fmt.Println("gateway: STOPPED (запустите: vgw gateway start)")
 		return 0
 	}
